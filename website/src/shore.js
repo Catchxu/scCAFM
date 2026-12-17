@@ -3,10 +3,11 @@ import * as THREE from "three";
 import { annotation, perturb, chip } from "../data/paper.json";
 import { still } from "./theme.js";
 import { loop } from "./pace.js";
+import { riverUnit } from "./river.js";
 import { COLUMNS, shoreVertex, shoreFragment } from "./shore.glsl.js";
 
 const $ = (id) => document.getElementById(id);
-const quay = $("quay"), canvas = $("shore-canvas"), marks = $("shore-marks"), tabs = [...document.querySelectorAll(".score-tabs button")], measures = $("measures"), what = $("score-what"), key = $("methods");
+const quay = $("quay"), river = $("water"), canvas = $("shore-canvas"), marks = $("shore-marks"), tabs = [...document.querySelectorAll(".score-tabs button")], measures = $("measures"), what = $("score-what"), key = $("methods");
 
 // ---------- scores ----------
 const COLOURS = { // one colour per method on all tasks
@@ -29,7 +30,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true
 let sharpness = Math.min(devicePixelRatio, 2);
 const speck = new THREE.DataTexture(Uint8Array.from({ length: 256 * 256 * 4 }, () => Math.random() * 256), 256, 256); speck.wrapS = speck.wrapT = THREE.RepeatWrapping; speck.minFilter = speck.magFilter = THREE.LinearFilter; speck.needsUpdate = true;
 const vectors = () => ({ value: Array.from({ length: COLUMNS }, () => new THREE.Vector4()) });
-const U = { uSize: { value: new THREE.Vector2() }, uRatio: { value: 1 }, uT: { value: 0 }, uRow: { value: 1 }, uLine: { value: 1 }, uCol: vectors(), uTint: vectors(), uNoise: { value: speck } };
+const U = { uSize: { value: new THREE.Vector2() }, uRatio: { value: 1 }, uT: { value: 0 }, uRow: { value: 1 }, uLine: { value: 1 }, uTop: { value: 0 }, uNear: { value: 0 }, uUnit: { value: 30 }, uCol: vectors(), uTint: vectors(), uNoise: { value: speck } };
 const scene = new THREE.Scene(), camera = new THREE.Camera(), sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: U, vertexShader: shoreVertex, fragmentShader: shoreFragment, blending: THREE.NoBlending, depthTest: false })); sheet.frustumCulled = false; scene.add(sheet);
 
 // ---------- columns ----------
@@ -72,7 +73,7 @@ function choose(t) { if (t === task) return; task = t; measure = 0; held = null;
 // ---------- time ----------
 let visible = false;
 function frame(dt) {
-  U.uT.value += dt;
+  U.uT.value += dt; U.uUnit.value = riverUnit() * 1.25; // a little nearer than the river's near edge
   if (sinking > 0 && (sinking -= dt) <= 0) build();
   for (let i = 0; i < COLUMNS; i++) {
     const c = columns[i]; if (!c) { U.uCol.value[i].set(0, 0, 0, 0); continue; }
@@ -88,13 +89,22 @@ function frame(dt) {
 }
 const run = loop(frame, () => { sharpness = Math.max(0.75, sharpness * 0.75); resize(); });
 function wake() { if (visible) run.start(); }
+// The canvas reaches up to the river and comes in over the river's last stretch, so that the two are one water.
+function reach() {
+  const narrow = matchMedia("(max-width: 1240px)").matches, ramp = narrow ? 56 : river.clientHeight * 0.16, up = Math.round(quay.getBoundingClientRect().top - river.getBoundingClientRect().bottom + ramp);
+  if (up === U.uTop.value && U.uSize.value.x === W && U.uSize.value.y === H + up) return;
+  canvas.style.top = `${-up}px`; canvas.style.height = `${H + up}px`; canvas.style.setProperty("--ramp", `${ramp}px`);
+  renderer.setSize(W, H + up, false); U.uSize.value.set(W, H + up); U.uTop.value = up; U.uNear.value = narrow ? 0.15 : 0;
+  renderer.render(scene, camera); wake(); // resizing empties the canvas, so it is drawn again at once
+}
 function resize() {
-  W = quay.clientWidth; H = quay.clientHeight; renderer.setPixelRatio(sharpness); renderer.setSize(W, H, false); U.uSize.value.set(W, H); U.uRatio.value = renderer.getPixelRatio();
+  W = quay.clientWidth; H = quay.clientHeight; renderer.setPixelRatio(sharpness); U.uRatio.value = renderer.getPixelRatio(); U.uSize.value.set(0, 0); reach();
   build(); if (risen) columns.forEach((c) => { c.h = size(c); c.late = 0; }); wake();
 }
 tabs.forEach((b, i) => b.addEventListener("click", () => choose(i)));
 document.fonts.ready.then(() => {
   words(); resize(); new ResizeObserver(resize).observe(quay); renderer.compileAsync(scene, camera);
-  new IntersectionObserver(([e]) => { visible = e.isIntersecting; visible ? wake() : run.stop(); }).observe(quay);
+  const moved = new ResizeObserver(reach); moved.observe(river); moved.observe(document.querySelector(".score-text")); // the words above the rows can take more or fewer lines
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; visible ? wake() : run.stop(); }).observe(canvas);
   const arrive = new IntersectionObserver(([e]) => { if (e.isIntersecting) { arrive.disconnect(); risen = true; wake(); } }, { threshold: 0.4 }); arrive.observe(quay);
 });

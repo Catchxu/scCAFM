@@ -7,6 +7,8 @@ import { nightfall } from "./sky.js";
 import { waterVertex, waterFragment, lightVertex, lightFragment, wakeVertex, wakeFragment, lanternVertex, lanternFragment } from "./river.glsl.js";
 
 const $ = (id) => document.getElementById(id);
+let mapUnit = 30;
+export const riverUnit = () => mapUnit; // pixels to one unit of the map, for the water that shore.js continues below
 const water = $("water"), canvas = $("river-canvas"), names = $("fates"), told = $("fate-told"), buttons = [...document.querySelectorAll(".genes button")];
 
 // ---------- the map ----------
@@ -95,6 +97,7 @@ function resize() {
   const small = matchMedia("(max-width: 1240px)").matches, pitch = small ? 1.2 : 0.84, unit = small ? Math.min(W / 27.5, H / 25) : Math.min((W * 0.655) / 26.5, H / 21.5);
   const up = small ? water.offsetTop : 0, T = H + up, far = T / (2 * Math.tan((camera.fov * Math.PI) / 360) * unit); // on a narrow screen the canvas also covers the water under the words, up to the horizon
   canvas.style.top = `${-up}px`; canvas.style.height = `${T}px`; U.uSpan.value = small ? Math.min(1, (0.42 * innerHeight) / T) : 1; U.uReach.value.set(small ? 0.45 : 0.1, small ? 0.8 : 0.5); U.uFloor.value = small ? 0.15 : 0;
+  mapUnit = unit;
   crew = small ? 30 : 44; U.uSize.value = small ? 4.3 : 3.3; U.uUnit.value = unit * sharpness; U.uFar.value = far; U.uSunX.value = small ? 0.62 : 0.66;
   renderer.setPixelRatio(sharpness); renderer.setSize(W, T, false); renderer.getDrawingBufferSize(U.uRes.value);
   camera.aspect = W / T; camera.near = far * 0.2; camera.far = far * 6; camera.position.set(0, Math.sin(pitch) * far, Math.cos(pitch) * far); camera.lookAt(0, 0, 0);
