@@ -14,12 +14,12 @@ permissions:
 concurrency:
   group: pages
 
+# Two jobs: the deploy job starts only once the build job has finished, by which time
+# GitHub has registered the uploaded site. In one job, deploy-pages sometimes looked
+# for it seconds after the upload and found nothing.
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     defaults:
       run:
         working-directory: website
@@ -33,5 +33,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: website/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v5
