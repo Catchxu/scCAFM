@@ -3,12 +3,14 @@ import { N, x, y, type, types_, tour, network, nearest } from "./cells.js";
 import { DAY, still, cellName, legend } from "./theme.js";
 import { focusedCell } from "./hero.js";
 import { loop } from "./pace.js";
+import { dawn } from "./sky.js";
 
 const $ = (id) => document.getElementById(id);
 const section = $("causal"), plate = $("plate"), strings = $("strings"), map = $("map"), names = $("order-genes"), sunDial = $("sun"), daylight = $("glow"), [rose, gold] = daylight.children;
 const pen = strings.getContext("2d"), ink = map.getContext("2d");
 const BELOW = -0.07;            // the sun starts under the horizon
 const RISE = 1.3, REST = 6;     // seconds until the first gene, and after the last one
+const FIRST = 1.9;              // seconds in which the first sunrise draws the path and its genes, outward from the sun
 const PATIENCE = 8;             // seconds before the sun moves on by itself after someone has dragged it
 
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -76,7 +78,8 @@ function show(cell) {
   drawMap();
   describe(true);
 }
-let opened = false;
+let opened = false, intro = still ? 1 : 0, ahead = 0;
+const born = (u) => clamp((intro * 1.16 - u) / 0.16); // the place u on the path, once the first sunrise has drawn that far
 function begin(wait) { if (opened) { dayAt = clock + wait; restAt = Infinity; } }
 
 function label(name) {
@@ -119,6 +122,7 @@ function describe(force) {
 }
 
 // ---------- geometry ----------
+const ends = [...plate.querySelectorAll(".ends span")];
 let W = 0, H = 0, mw = 0, mh = 0, density = Math.min(devicePixelRatio, 2), bare = false, arc = { x: 0, y: 0, rx: 1, ry: 1 };
 function fit(canvas, ctx) {
   const w = canvas.offsetWidth, h = canvas.offsetHeight;
@@ -131,7 +135,7 @@ function resize() {
   bare = matchMedia("(max-width: 640px)").matches; // no names on the arc
   const water = bare ? 128 : 104, room = H - water - (bare ? 34 : 96), r = Math.min(W / 2 - (bare ? 24 : 122), room); // a true half circle
   arc = { x: W / 2, y: H - water, rx: r, ry: r, water };
-  const [first, last] = plate.querySelectorAll(".ends span");
+  const [first, last] = ends;
   first.style.transform = `translate(${arc.x - r}px, ${arc.y + 12}px) translateX(${bare ? "-14px" : "-50%"})`;
   last.style.transform = `translate(${arc.x + r}px, ${arc.y + 12}px) translateX(${bare ? "calc(-100% + 14px)" : "-50%"})`;
   drawMap();
@@ -163,6 +167,20 @@ const along = (points, q) => {
 };
 
 // ---------- time ----------
+// The first day waits for its horizon. Until then only the light is there, and it grows as the picture comes up the screen.
+function approach(dt) {
+  const box = plate.getBoundingClientRect();
+  ahead = mix(ahead, smooth((innerHeight - box.top) / (innerHeight * 0.75)), 1 - Math.exp(-dt * 8));
+  if (!opened && (innerHeight - box.top - arc.y > 32 || dawn() > 0.98)) { opened = true; begin(0.1); }
+  if (opened) intro = Math.min(1, intro + dt / FIRST);
+}
+// Once the picture has gone back below the screen, the next visit gets its sunrise again.
+function rewind() {
+  opened = false; intro = ahead = 0; sun = BELOW; veil = 1; held = false; hover = null; dayAt = restAt = Infinity;
+  for (const g of genes.values()) { g.lit = 0; g.hit = -9; }
+  for (const l of links.values()) l.drawn = 0;
+  draw(0);
+}
 function advance(dt) {
   if (held || clock >= dayAt) veil = Math.min(1, veil + dt * 4);
   if (held) {
@@ -209,7 +227,7 @@ function draw(dt) {
   pen.clearRect(0, 0, W, H);
   const [sx, sy] = place(sun), up = clamp(1 + sun / -BELOW) * veil, light = hour(0.35 + 0.65 * clamp(sun));
   daylight.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`;
-  rose.style.opacity = up * (1 - 0.8 * smooth(sun)); gold.style.opacity = up * smooth(sun * 1.3);
+  rose.style.opacity = Math.max(up * (1 - 0.8 * smooth(sun)), 0.7 * ahead * (1 - smooth(intro * 1.5))); gold.style.opacity = up * smooth(sun * 1.3);
   pen.save();
   pen.beginPath(); pen.rect(0, 0, W, arc.y); pen.clip();
 
@@ -248,7 +266,7 @@ function draw(dt) {
 
   // The sun's path: coloured where it has been, faint where it still has to go.
   const rim = (from, to, width, paint) => { for (let i = from * 90; i < to * 90; i++) { pen.beginPath(); pen.moveTo(...place(i / 90)); pen.lineTo(...place(Math.min(to, (i + 1.15) / 90))); pen.lineWidth = width; pen.strokeStyle = paint(i / 90); pen.stroke(); } };
-  rim(0, 1, 1.2, () => css(INK, 0.16));
+  rim(0, Math.min(1, intro * 1.16), 1.2, () => css(INK, 0.16));
   if (sun > 0) rim(0, sun, 3, (u) => css(hour(u), 0.95 * veil));
   const shore = pen.createLinearGradient(0, 0, W, 0);
   shore.addColorStop(0, css(INK, 0)); shore.addColorStop(0.2, css(INK, 0.32)); shore.addColorStop(0.8, css(INK, 0.32)); shore.addColorStop(1, css(INK, 0));
@@ -278,7 +296,7 @@ function draw(dt) {
 
   for (const g of genes.values()) {
     const since = clock - g.hit, r = (3.4 + (g.weight ? 1 + Math.sqrt(g.weight) * 1.05 : 0)) * (bare ? 0.72 : 1), c = hour(g.u);
-    g.size = r; g.seen = g.a * (on && !g.near ? 0.28 : 1);
+    g.size = r; g.seen = g.a * born(g.u) * (on && !g.near ? 0.28 : 1);
     if (since < 1 && !still) {
       pen.beginPath(); pen.arc(...g.p, r + 18 * settle(since), 0, 7);
       pen.strokeStyle = css(c, 0.6 * (1 - since) * g.seen); pen.lineWidth = 1.6; pen.stroke();
@@ -292,6 +310,7 @@ function draw(dt) {
   }
   reflect();
   if (bare) ribbon(); else placeNames();
+  if (intro !== ends.at) { ends.at = intro; ends.forEach((el, k) => (el.style.opacity = born(k))); }
   sunDial.style.transform = `translate(${sx.toFixed(1)}px, ${Math.min(sy, arc.y).toFixed(1)}px)`;
   describe();
 }
@@ -338,7 +357,7 @@ function ribbon() {
     if (!g.toA) { g.label.style.opacity = 0; continue; }
     const d = g.i - at, k = Math.exp(-d * d * 3), grow = mix(0.9, 2.1, k), px = W / 2 + g.mid - middle + clamp(d, -1, 1) * wide * 0.58;
     g.label.style.transform = `translate(${px.toFixed(1)}px, ${(arc.y + 84).toFixed(1)}px) scale(${grow.toFixed(3)}) translate(-50%, -50%)`;
-    g.label.style.opacity = g.a * clamp(1.15 - Math.abs(px - W / 2) / (W * 0.52)) * mix(0.75, 1, k);
+    g.label.style.opacity = g.a * clamp(intro * 2.4 - 0.4) * clamp(1.15 - Math.abs(px - W / 2) / (W * 0.52)) * mix(0.75, 1, k);
     g.label.style.color = css(blend(hour(g.toU), INK, 0.3));
   }
 }
@@ -420,20 +439,13 @@ plate.addEventListener("pointerenter", () => (reading = true));
 plate.addEventListener("pointerleave", () => { reading = false; pointer = null; });
 
 // ---------- loop ----------
-const run = loop((dt) => { clock += dt; advance(dt); draw(dt); }, () => { density = Math.max(1, density * 0.75); resize(); });
+const run = loop((dt) => { clock += dt; approach(dt); advance(dt); draw(dt); }, () => { density = Math.max(1, density * 0.75); resize(); });
 document.fonts.load("italic 17px Spectral").then(() => {
   resize();
   new ResizeObserver(resize).observe(plate);
   new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting) return run.stop();
+    if (!entry.isIntersecting) { if (!still && opened && entry.boundingClientRect.top > 0) rewind(); return run.stop(); }
     if (current < 0) show(focusedCell() >= 0 ? focusedCell() : tour[2]);
     run.start();
   }).observe(plate);
-  // The sun rises once the horizon is in view.
-  const dawn = new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting) return;
-    dawn.disconnect();
-    opened = true; begin(0.2);
-  }, { rootMargin: "0px 0px -55% 0px" });
-  dawn.observe(plate);
 });

@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { field } from "../data/paper.json";
 import { still } from "./theme.js";
 import { loop } from "./pace.js";
+import { nightfall } from "./sky.js";
 import { waterVertex, waterFragment, lightVertex, lightFragment, wakeVertex, wakeFragment, lanternVertex, lanternFragment } from "./river.glsl.js";
 
 const $ = (id) => document.getElementById(id);
@@ -36,7 +37,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false }); renderer
 let sharpness = Math.min(devicePixelRatio, 1.5);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(20, 1, 1, 400), at = (x, y, h = 0) => [x - MID[0], h, MID[1] - y];
 const speck = new THREE.DataTexture(Uint8Array.from({ length: 256 * 256 * 4 }, () => Math.random() * 256), 256, 256); speck.wrapS = speck.wrapT = THREE.RepeatWrapping; speck.minFilter = THREE.LinearMipmapLinearFilter; speck.magFilter = THREE.LinearFilter; speck.generateMipmaps = true; speck.needsUpdate = true;
-const U = { uT: { value: 0 }, uUnit: { value: 1 }, uFar: { value: 1 }, uSize: { value: 3.3 }, uWhich: { value: 0 }, uFlow: { value: 0 }, uSunX: { value: 0.7 }, uRes: { value: new THREE.Vector2() }, uGrid: { value: new THREE.Vector4(X0, Y0, DX, DY) }, uNoise: { value: speck }, uFieldA: { value: GENES[0].map }, uFieldB: { value: GENES[1].map } };
+const U = { uT: { value: 0 }, uUnit: { value: 1 }, uFar: { value: 1 }, uSize: { value: 3.3 }, uWhich: { value: 0 }, uFlow: { value: 0 }, uSunX: { value: 0.7 }, uSun: { value: 0 }, uLit: { value: 1 }, uSpan: { value: 1 }, uFloor: { value: 0 }, uReach: { value: new THREE.Vector2(0.1, 0.5) }, uRes: { value: new THREE.Vector2() }, uGrid: { value: new THREE.Vector4(X0, Y0, DX, DY) }, uNoise: { value: speck }, uFieldA: { value: GENES[0].map }, uFieldB: { value: GENES[1].map } };
 const light = { uniforms: U, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
 const add = (mesh, order) => { mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); return mesh; };
 const cloud = (n, sizes) => { const g = new THREE.BufferGeometry(); for (const [k, s] of Object.entries(sizes)) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * s), s)); return g; };
@@ -91,24 +92,29 @@ const tags = Object.fromEntries(Object.entries(TYPES).map(([k, [colour, name, , 
 let W = 0, H = 0; const v = new THREE.Vector3();
 function resize() {
   W = water.clientWidth; H = water.clientHeight;
-  const small = matchMedia("(max-width: 1240px)").matches, pitch = small ? 1.2 : 0.84, unit = small ? Math.min(W / 27.5, H / 25) : Math.min((W * 0.655) / 26.5, H / 21.5), far = H / (2 * Math.tan((camera.fov * Math.PI) / 360) * unit);
+  const small = matchMedia("(max-width: 1240px)").matches, pitch = small ? 1.2 : 0.84, unit = small ? Math.min(W / 27.5, H / 25) : Math.min((W * 0.655) / 26.5, H / 21.5);
+  const up = small ? water.offsetTop : 0, T = H + up, far = T / (2 * Math.tan((camera.fov * Math.PI) / 360) * unit); // on a narrow screen the canvas also covers the water under the words, up to the horizon
+  canvas.style.top = `${-up}px`; canvas.style.height = `${T}px`; U.uSpan.value = small ? Math.min(1, (0.42 * innerHeight) / T) : 1; U.uReach.value.set(small ? 0.45 : 0.1, small ? 0.8 : 0.5); U.uFloor.value = small ? 0.15 : 0;
   crew = small ? 30 : 44; U.uSize.value = small ? 4.3 : 3.3; U.uUnit.value = unit * sharpness; U.uFar.value = far; U.uSunX.value = small ? 0.62 : 0.66;
-  renderer.setPixelRatio(sharpness); renderer.setSize(W, H, false); renderer.getDrawingBufferSize(U.uRes.value);
-  camera.aspect = W / H; camera.near = far * 0.2; camera.far = far * 6; camera.position.set(0, Math.sin(pitch) * far, Math.cos(pitch) * far); camera.lookAt(0, 0, 0);
-  camera.setViewOffset(W, H, small ? 0 : -(W * 0.985 - 13.3 * unit - W / 2), small ? -H * 0.02 : -H * 0.025, W, H); camera.updateMatrixWorld();
-  for (const [k, [, , ...place]] of Object.entries(TYPES)) { const [x, y, side] = W < 600 ? NARROW[k] ?? place : place; tags[k].classList.remove("above", "below", "right"); tags[k].classList.add(side); v.set(...at(x, y)).project(camera); tags[k].style.left = `${((v.x * 0.5 + 0.5) * W).toFixed(1)}px`; tags[k].style.top = `${((0.5 - v.y * 0.5) * H).toFixed(1)}px`; }
+  renderer.setPixelRatio(sharpness); renderer.setSize(W, T, false); renderer.getDrawingBufferSize(U.uRes.value);
+  camera.aspect = W / T; camera.near = far * 0.2; camera.far = far * 6; camera.position.set(0, Math.sin(pitch) * far, Math.cos(pitch) * far); camera.lookAt(0, 0, 0);
+  camera.setViewOffset(W, T, small ? 0 : -(W * 0.985 - 13.3 * unit - W / 2), small ? -H * 0.02 - up / 2 : -H * 0.025, W, T); camera.updateMatrixWorld();
+  for (const [k, [, , ...place]] of Object.entries(TYPES)) { const [x, y, side] = W < 600 ? NARROW[k] ?? place : place; tags[k].classList.remove("above", "below", "right"); tags[k].classList.add(side); v.set(...at(x, y)).project(camera); tags[k].style.left = `${((v.x * 0.5 + 0.5) * W).toFixed(1)}px`; tags[k].style.top = `${((0.5 - v.y * 0.5) * T - up).toFixed(1)}px`; }
   wake();
 }
 
 // ---------- time ----------
 let visible = false, begun = false;
 function frame(dt) {
+  const e = nightfall(), step = (a, b) => { const t = Math.max(0, Math.min(1, (e - a) / (b - a))); return t * t * (3 - 2 * t); };
+  U.uSun.value = step(0.15, 0.5) * (1 - step(0.78, 1)); U.uLit.value = 0.4 + 0.6 * step(0.4, 0.95); // the lights come on as the sun goes down
   if (!still) { U.uT.value += dt; const k = 1 - Math.exp(-dt * 2.5); U.uWhich.value += (gene - U.uWhich.value) * k; if (begun) { U.uFlow.value += (1 - U.uFlow.value) * k; lanterns.forEach((l) => drift(l, dt)); } }
   write(); clear.classList.toggle("ready", mine()); renderer.render(scene, camera); if (still) run.stop();
 }
 const run = loop(frame, () => { sharpness = Math.max(0.75, sharpness * 0.75); resize(); });
 function wake() { if (visible) run.start(); }
 
+addEventListener("scroll", () => wake(), { passive: true }); // the sun moves with the scroll, also for a still picture
 buttons.forEach((b, i) => b.addEventListener("click", () => choose(i)));
 clear.addEventListener("click", () => { lanterns.forEach((l) => { if (!l.guest || l.wait) return; l.out = true; l.lit = Math.min(l.lit, still ? 0 : 0.6); if (still) l.wait = Infinity; }); guest = 0; wake(); });
 const ray = new THREE.Raycaster(), sea = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -120,6 +126,6 @@ canvas.addEventListener("click", (e) => { // a lantern of your own
 if (matchMedia("(hover: none)").matches) $("fate-how").textContent = "Tap";
 document.fonts.ready.then(() => {
   resize(); choose(0); new ResizeObserver(resize).observe(water); renderer.compileAsync(scene, camera);
-  new IntersectionObserver(([e]) => { visible = e.isIntersecting; visible ? wake() : run.stop(); }).observe(water);
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; visible ? wake() : run.stop(); }).observe(canvas);
   const arrive = new IntersectionObserver(([e]) => { if (e.isIntersecting) { arrive.disconnect(); begun = true; wake(); } }, { threshold: 0.35 }); arrive.observe(water);
 });

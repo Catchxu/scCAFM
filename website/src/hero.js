@@ -3,6 +3,7 @@ import { constellation } from "./constellation.js";
 import { N, x, y, type, pseudotime, types_, tour, network } from "./cells.js";
 import { COLORS, still, cellName, legend } from "./theme.js";
 import { loop } from "./pace.js";
+import { dawn } from "./sky.js";
 
 const SPREAD = 11, SHOWN_EDGES = 40;
 const $ = (id) => document.getElementById(id);
@@ -38,25 +39,29 @@ cells.setAttribute("aColor", new THREE.BufferAttribute(color, 3));
 cells.setAttribute("aPhase", new THREE.BufferAttribute(phase, 1));
 cells.setAttribute("aGlow", new THREE.BufferAttribute(glow, 1));
 
-const uniforms = { uTime: { value: 0 }, uScale: { value: 1 }, uDim: { value: 0 } };
+const uniforms = { uTime: { value: 0 }, uScale: { value: 1 }, uDim: { value: 0 }, uDawn: { value: 0 } };
+const night = { value: 1 }; // the network and its names leave before the stars do
 const pointMaterial = (size, body) => new THREE.ShaderMaterial({
   uniforms: { ...uniforms, uSize: { value: size } },
   transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
   vertexShader: `
     attribute vec3 aColor; attribute float aPhase, aGlow;
-    uniform float uTime, uScale, uSize;
-    varying vec3 vColor; varying float vTwinkle, vNear, vGlow;
+    uniform float uTime, uScale, uSize, uDawn;
+    varying vec3 vColor; varying float vTwinkle, vNear, vGlow, vOut;
     void main() {
       vec4 p = modelViewMatrix * vec4(position, 1.0);
       vColor = aColor; vGlow = aGlow;
       vTwinkle = 0.78 + 0.22 * sin(uTime * (0.6 + aPhase) + aPhase * 40.0);
       vNear = smoothstep(0.4, 2.4, -p.z);
       gl_Position = projectionMatrix * p;
+      // Dawn takes the haze first, then the stars one by one: the small and the low ones before the large and the high.
+      float keep = 0.16 + 0.56 * aPhase + 0.22 * (gl_Position.y / gl_Position.w * 0.5 + 0.5);
+      vOut = uSize > 1.0 ? 1.0 - smoothstep(0.0, 0.3, uDawn) : 1.0 - smoothstep(keep - 0.1, keep + 0.03, uDawn);
       gl_PointSize = min(uSize * (0.65 + aPhase * 0.7) * uScale / -p.z, uSize > 1.0 ? 420.0 : 46.0);
     }`,
   fragmentShader: `
-    uniform float uDim; varying vec3 vColor; varying float vTwinkle, vNear, vGlow;
-    void main() { float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0) discard; ${body} }`,
+    uniform float uDim; varying vec3 vColor; varying float vTwinkle, vNear, vGlow, vOut;
+    void main() { float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0) discard; ${body} gl_FragColor.a *= vOut; }`,
 });
 const stars = new THREE.Points(cells, pointMaterial(0.2, `
   float core = smoothstep(0.42, 0.05, d), halo = pow(1.0 - d, 2.6);
@@ -107,15 +112,15 @@ function drawNetwork(cell) {
   ribbons.setAttribute("aShift", new THREE.Float32BufferAttribute(offset, 1));
   ribbons.setIndex(index);
   graph.add(new THREE.Mesh(ribbons, new THREE.ShaderMaterial({
-    uniforms: { uTime: uniforms.uTime, uGrow: grow, uColor: { value: tint } },
+    uniforms: { uTime: uniforms.uTime, uGrow: grow, uNight: night, uColor: { value: tint } },
     transparent: true, depthTest: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     vertexShader: `attribute float aAlong, aShift; varying float vAlong, vShift;
       void main() { vAlong = aAlong; vShift = aShift; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform float uTime, uGrow; uniform vec3 uColor; varying float vAlong, vShift;
+    fragmentShader: `uniform float uTime, uGrow, uNight; uniform vec3 uColor; varying float vAlong, vShift;
       void main() {
         float head = uGrow * 1.7 - vShift * 0.7; if (vAlong > head) discard;
         float pulse = exp(-pow((fract(uTime * 0.16 + vShift) * 1.5 - 0.25 - vAlong) * 9.0, 2.0));
-        gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.25 + pulse * 0.6), 0.5 + pulse * 0.5);
+        gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.25 + pulse * 0.6), (0.5 + pulse * 0.5) * uNight);
       }`,
   })));
 
@@ -129,15 +134,15 @@ function drawNetwork(cell) {
   dots.setAttribute("aColor", new THREE.Float32BufferAttribute(nc, 3));
   dots.setAttribute("aSize", new THREE.Float32BufferAttribute(ns, 1));
   graph.add(new THREE.Points(dots, new THREE.ShaderMaterial({
-    uniforms: { uScale: uniforms.uScale, uGrow: grow }, transparent: true, depthTest: false,
+    uniforms: { uScale: uniforms.uScale, uGrow: grow, uNight: night }, transparent: true, depthTest: false,
     vertexShader: `attribute vec3 aColor; attribute float aSize; uniform float uScale, uGrow; varying vec3 vColor;
       void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vColor = aColor; gl_Position = projectionMatrix * p;
         gl_PointSize = aSize * 5.0 * uScale / -p.z * smoothstep(0.0, 0.5, uGrow); }`,
-    fragmentShader: `varying vec3 vColor; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0) discard;
+    fragmentShader: `uniform float uNight; varying vec3 vColor; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0) discard;
       vec2 q = abs(gl_PointCoord - 0.5) * 2.0;
       float core = smoothstep(0.24, 0.16, d), glow = pow(1.0 - d, 2.4) * 0.6;
       float rays = exp(-min(q.x, q.y) * 46.0) * pow(1.0 - d, 1.6) * 0.75;
-      gl_FragColor = vec4(mix(vColor, vec3(1.0), max(core * 0.82, rays * 0.5)), clamp(core + glow + rays, 0.0, 1.0)); }`,
+      gl_FragColor = vec4(mix(vColor, vec3(1.0), max(core * 0.82, rays * 0.5)), clamp(core + glow + rays, 0.0, 1.0) * uNight); }`,
   })));
 
   $("labels").replaceChildren(...list.map((n) => {
@@ -196,7 +201,7 @@ function placeLabels() {
     const spot = spots.find(([a, b]) => a > textEdge && a + w < width - 12 && b > 84 && b + h < height - 84 &&
       !dots.some(([dx, dy, dr]) => (dx !== px || dy !== py) && dx + dr > a && dx - dr < a + w && dy + dr > b && dy - dr < b + h) &&
       !taken.some((t) => a < t[0] + t[2] + 6 && a + w + 6 > t[0] && b < t[1] + t[3] && b + h > t[1]));
-    n.label.style.opacity = spot ? Math.max(0, grow.value * 2 - 1) : 0;
+    n.label.style.opacity = spot ? Math.max(0, grow.value * 2 - 1) * night.value : 0;
     if (spot) { n.label.style.transform = `translate(${spot[0]}px, ${spot[1]}px)`; taken.push([...spot, w, h]); }
   }
 }
@@ -207,6 +212,8 @@ function frame(dt) {
   clock += dt;
   if (ending) return closing();
   uniforms.uTime.value = still ? 0 : clock;
+  const over = dawn(), gone = Math.min(1, Math.max(0, (over - 0.14) / 0.28));
+  uniforms.uDawn.value = Math.min(1, Math.max(0, (over - 0.1) / 0.52)); night.value = 1 - gone * gone * (3 - 2 * gone);
   if (flight) {
     const t = Math.min((clock - flight.start) / flight.seconds, 1), e = ease(t);
     for (const k of "xyzd") view[k] = flight.from[k] + (flight.to[k] - flight.from[k]) * e;
@@ -236,7 +243,7 @@ function frame(dt) {
 // The last screen stands under the same stars, seen from farther away.
 const START = $("start");
 function closing() {
-  uniforms.uTime.value = still ? 0 : clock; uniforms.uDim.value = 0; graph.visible = false;
+  uniforms.uTime.value = still ? 0 : clock; uniforms.uDim.value = 0; uniforms.uDawn.value = 0; graph.visible = false;
   camera.position.set(Math.sin(clock * 0.05) * 3 * !still, Math.cos(clock * 0.04) * 2 * !still, wide ? 25 * fit() : 52); camera.lookAt(0, 0, 0);
   renderer.render(scene, camera);
 }
@@ -252,7 +259,7 @@ const aim = $("aim");
 let hovered = -1, picked = false;
 $("hint").querySelector("span").textContent = matchMedia("(hover: none)").matches ? "Tap" : "Click";
 function placeAim(cell) {
-  aim.style.opacity = cell >= 0 ? 1 : 0;
+  aim.style.opacity = cell >= 0 ? night.value : 0;
   if (cell < 0) return;
   v.fromArray(position, cell * 3).project(camera);
   const px = (v.x * 0.5 + 0.5) * width;

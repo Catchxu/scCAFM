@@ -1,6 +1,13 @@
 /* Dusk: predicted cell fates as a current on dark water. */
 .fate { position: relative; margin-top: 24svh; color: var(--text); }
 #river { position: relative; height: clamp(640px, 100svh, calc(40vw + 260px)); }
+/* The sun of the second screen comes back, low, and goes down behind the water. sky.js moves it with the scroll, slower than the page, as a far thing moves. */
+#sundown { --sink: 0; --lit: 0; --red: 0; --glow: 0; --from: -24svh; --to: 28%; --x: 66%; --size: clamp(84px, 9vw, 132px); position: absolute; inset: 0; overflow-x: clip; pointer-events: none; }
+#sundown i { position: absolute; left: var(--x); top: calc(var(--from) * (1 - var(--sink)) + var(--to) * var(--sink)); translate: -50% -50%; border-radius: 50%; }
+#low-sun { width: var(--size); height: var(--size); scale: 1 calc(1 - .08 * var(--red)); opacity: var(--lit);
+  background: radial-gradient(closest-side, color-mix(in oklab, #fffbea, #ffd98f calc(var(--red) * 100%)) 0 62%, color-mix(in oklab, #fff0bd, #ff8a52 calc(var(--red) * 100%)) 92%, transparent);
+  box-shadow: 0 0 calc(var(--size) * .45) calc(var(--size) * .12) color-mix(in oklab, rgb(255 236 180 / .75), rgb(255 138 84 / .6) calc(var(--red) * 100%)); }
+#afterglow { width: max(150vw, 900px); height: 76svh; opacity: var(--glow); background: radial-gradient(closest-side, rgb(255 160 104 / .62), rgb(255 146 120 / .34) 36%, rgb(236 130 156 / .13) 68%, transparent); }
 #water { position: absolute; inset: 0; overflow: clip; }
 #river-canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; touch-action: manipulation; -webkit-mask-image: linear-gradient(transparent, #000 24%, #000 84%, transparent); mask-image: linear-gradient(transparent, #000 24%, #000 84%, transparent); }
 .fate-text { position: absolute; z-index: 1; left: var(--gutter); top: 9svh; width: min(29vw, 500px); }
@@ -23,13 +30,13 @@
 #fates .aside { opacity: .5; }
 
 @media (max-width: 1240px) {
-  .fate { margin-top: 32svh; }
+  .fate { margin-top: 14svh; }
   #river { height: auto; }
-  #river::before { content: ""; position: absolute; inset: -26svh 0 0; background: linear-gradient(transparent, #35215f 24svh, #2c1c5a 60%, transparent); } /* the words stand above the water here, so dusk comes down with them */
-  .fate-text { position: relative; left: auto; top: auto; width: auto; max-width: 760px; padding: 0 var(--gutter); }
+  #sundown { --from: -20svh; --to: 21svh; --x: 62%; }
+  .fate-text { position: relative; left: auto; top: auto; width: auto; max-width: 760px; padding: 21svh var(--gutter) 0; } /* the horizon lies above the words; river.js runs the water on under them */
   #fate-told { min-height: 0; }
-  #water { position: relative; inset: auto; height: clamp(400px, 112vw, 860px); margin-top: -20px; }
-  #river-canvas { -webkit-mask-image: linear-gradient(transparent, #000 18%, #000 88%, transparent); mask-image: linear-gradient(transparent, #000 18%, #000 88%, transparent); }
+  #water { position: relative; inset: auto; height: clamp(400px, 112vw, 860px); margin-top: -20px; overflow: visible; }
+  #river-canvas { -webkit-mask-image: linear-gradient(transparent, #000 17svh, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(transparent, #000 17svh, #000 calc(100% - 56px), transparent); }
 }
 @media (max-width: 900px) { #fates b { display: block; margin: 0; } }
 @media (max-width: 600px) {
