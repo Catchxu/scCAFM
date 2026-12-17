@@ -24,7 +24,7 @@ const lane = (i) => (i + 0.5) / COUNT;
 
 // ---------- where things stand, in flow coordinates ----------
 const WIDE = { cell: [-6.65, 0.05, 0.80], tray: 1.02, thin: 0.021, mid: 0, tri: [[-1.75, 2.45], [-4.05, -2.05], [0.6, -2.05]], enter: 0.53, exit: [0.1, 0.95], beam: 0.24, lens: [3.95, 2.25, -2.0, 0.42], focus: [6.8, 0.1], name: 2.5, size: [17.4, 5.6], tall: 0.85, flip: false };
-const TALL = { cell: [-5.0, 0, 0.49], tray: 0.62, thin: 0.017, mid: -0.4, tri: [[-2.0, 1.95], [-4.194, -1.85], [0.194, -1.85]], enter: 0.51, exit: [0.06, 0.95], beam: 0.16, lens: [2.5, 2.0, -2.0, 0.3], focus: [4.45, 0], name: 1.15, size: [5.1, 11.7], tall: 0.6, flip: true };
+const TALL = { ...WIDE, size: [5.6, 17.4], flip: true }; // the same layout stood upright, so phones keep the desktop proportions
 let S = null;
 const world = ([x, y], z = 0) => (S.flip ? new THREE.Vector3(-y, -x, z) : new THREE.Vector3(x, y, z));
 const lerp2 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t)];
@@ -68,7 +68,7 @@ function edges(points, order = 0) {
   for (const [z, r, a] of [[S.tall - 0.02, 0.013, 0.95], [0.03, 0.010, 0.45]]) {
     const path = new THREE.CurvePath(), ring = points.map((p) => world(p, z));
     ring.forEach((p, i) => path.add(new THREE.LineCurve3(p, ring[(i + 1) % ring.length])));
-    const m = new THREE.Mesh(new THREE.TubeGeometry(path, points.length * (points.length < 5 ? 40 : 2), r * (S.flip ? 0.8 : 1), 6, true), basic("#ffffff", { transparent: true, opacity: a })); m.renderOrder = order; bench.add(m);
+    const m = new THREE.Mesh(new THREE.TubeGeometry(path, points.length * (points.length < 5 ? 40 : 2), r, 6, true), basic("#ffffff", { transparent: true, opacity: a })); m.renderOrder = order; bench.add(m);
   }
 }
 function sheen(points, shape, order = 0) { // shape: 0 prism, 1 lens, 2 the tray that holds the cell
@@ -117,7 +117,7 @@ function build(layout) {
       return world([mix(mix(tri[0][0], tri[2][0], q), mix(tri[0][0], tri[1][0], q), k), y], 0.24);
     };
     const path = new THREE.CubicBezierCurve3(world(a, 0.1), bend(0.3), bend(0.72), world(b, 0.1));
-    const g = new THREE.TubeGeometry(path, 60, (S.flip ? 0.011 : 0.013) + 0.013 * l.score, 6), colors = [], ca = hour(lane(i)), cb = hour(lane(j));
+    const g = new THREE.TubeGeometry(path, 60, 0.013 + 0.013 * l.score, 6), colors = [], ca = hour(lane(i)), cb = hour(lane(j));
     for (let k = 0; k < g.attributes.position.count; k++) { const c = ca.clone().lerp(cb, Math.floor(k / 7) / 60); colors.push(c.r, c.g, c.b); }
     g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
     const m = new THREE.Mesh(g, basic("#fff", { vertexColors: true, transparent: false })); m.userData = { i, j, count: g.index.count };
@@ -176,7 +176,7 @@ function placeWords(unit) {
   names.style.fontSize = `${size.toFixed(1)}px`;
   const put = (el, [x, y]) => { el.style.left = `${x.toFixed(1)}px`; el.style.top = `${y.toFixed(1)}px`; };
   put($("tag-cell"), onScreen(S.flip ? [S.cell[0], -S.tray - 0.25] : [S.cell[0], S.cell[1] - S.tray - 0.5]));
-  put($("tag-genes"), S.flip ? [20, onScreen([S.lens[0] + 1.05, 0])[1]] : onScreen([S.lens[0], S.lens[1] + 0.62], S.tall));
+  put($("tag-genes"), S.flip ? [20, onScreen([S.lens[0] + 1.5, 0])[1]] : onScreen([S.lens[0], S.lens[1] + 0.62], S.tall));
   put($("tag-star"), onScreen(S.flip ? [S.focus[0], -0.5] : [S.focus[0], S.focus[1] - 0.85]));
   for (const [id, p] of [["sfm", [S.tri[1][0], S.tri[1][1] - 0.62]], ["efm", [S.lens[0] - 1.55, S.lens[2] - 0.82]]]) {
     const el = $(id); if (S.flip) { el.style.left = el.style.top = ""; } else put(el, [onScreen(p)[0], onScreen([0, S.tri[1][1] - 0.62])[1]]);
@@ -206,7 +206,7 @@ function step(dt) {
   for (let i = 0; i < COUNT; i++) {
     on[i] = mix(on[i], lead < 0 || i === lead || ancestors[lead].has(i) ? 1 : pick >= 0 ? 0.22 : 0.5, ease); U.uOn.value[i] = on[i];
     const { sorted, gathered, big } = beads[i];
-    const out = clamp((front - exitAt(lane(i))[0]) * 3), k = S.flip ? 0.75 : 1;
+    const out = clamp((front - exitAt(lane(i))[0]) * 3), k = 1;
     sorted.scale.setScalar(Math.max(0.001, out * k * (big ? 0.095 : 0.068) * (i === lead ? 1.5 : 1)));
     gathered.scale.setScalar(Math.max(0.001, clamp((front - S.lens[0]) * 3) * k * (i === lead ? 0.1 : 0.062)));
   }

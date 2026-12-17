@@ -26,7 +26,7 @@
   #efm { display: contents; }
   #efm h3 { order: 3; margin-top: 22px; }
   #efm h3 + p { order: 4; }
-  #scene { position: relative; inset: auto; height: 830px; margin: 0 calc(-1 * var(--gutter)); }
+  #scene { position: relative; inset: auto; height: min(245vw, 1150px); margin: 0 calc(-1 * var(--gutter)); }
   .model-text { position: relative; left: auto; top: auto; }
   .module { position: static; width: auto; }
   #glass { -webkit-mask-image: linear-gradient(transparent, #000 5%, #000 94%, transparent); mask-image: linear-gradient(transparent, #000 5%, #000 94%, transparent); }
