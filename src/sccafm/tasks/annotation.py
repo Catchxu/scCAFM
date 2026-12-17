@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from contextlib import nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -41,13 +41,17 @@ class CellTypePredictions:
 
     Probabilities and embeddings are CPU float32 tensors. The maximum softmax
     probability is a model confidence score, not a calibrated probability of
-    biological correctness or an unknown-cell detector.
+    biological correctness or an unknown-cell detector. With
+    predict(reject_unknown=True), rejected cells are labelled unknown_label.
     """
 
     cell_ids: tuple[str, ...]
     class_names: tuple[str, ...]
     probabilities: torch.Tensor
     cell_embeddings: torch.Tensor
+    novelty_scores: torch.Tensor | None = None
+    rejected: torch.Tensor | None = None
+    unknown_label: str = "Unknown"
 
     @property
     def n_cells(self) -> int:
@@ -55,17 +59,26 @@ class CellTypePredictions:
 
     @property
     def predicted_labels(self) -> tuple[str, ...]:
-        return tuple(
+        labels = [
             self.class_names[index]
             for index in self.probabilities.argmax(dim=1).tolist()
+        ]
+        if self.rejected is None:
+            return tuple(labels)
+        return tuple(
+            self.unknown_label if rejected else label
+            for label, rejected in zip(labels, self.rejected.tolist())
         )
 
     def to_cell_table(self) -> pd.DataFrame:
-        return pd.DataFrame({
+        table = pd.DataFrame({
             "cell_id": self.cell_ids,
             "predicted_cell_type": self.predicted_labels,
             "confidence": self.probabilities.max(dim=1).values.numpy(),
         })
+        if self.novelty_scores is not None:
+            table["novelty_score"] = self.novelty_scores.numpy()
+        return table
 
     def to_probability_table(self) -> pd.DataFrame:
         return pd.DataFrame(
@@ -77,7 +90,7 @@ class CellTypePredictions:
 
 @dataclass(frozen=True, slots=True)
 class CellTypeEvaluation:
-    """Closed-set annotation metrics aligned by cell ID."""
+    """Annotation metrics aligned by cell ID."""
 
     n_cells: int
     n_classes: int
@@ -108,34 +121,44 @@ def evaluate_cell_type_annotation(
     *,
     label_key: str = "cell_type",
 ) -> CellTypeEvaluation:
-    """Evaluate predictions against labels; unseen test classes are not discarded."""
+    """Evaluate predictions against labels; unseen test classes are not discarded.
+
+    Unseen test classes raise an error, unless the predictions come from
+    predict(reject_unknown=True): then they count as the unknown label, which is
+    scored as a class when present and added to the confusion matrix.
+    """
     truth = _cell_labels(adata[list(predictions.cell_ids)], label_key)
-    unknown = set(truth).difference(predictions.class_names)
-    if unknown:
-        raise ValueError(
-            f"Closed-set evaluation contains unseen cell types: {sorted(unknown)}."
-        )
+    names = list(predictions.class_names)
+    unknown = set(truth).difference(names)
+    if predictions.rejected is None:
+        if unknown:
+            raise ValueError(
+                f"Closed-set evaluation contains unseen cell types: {sorted(unknown)}."
+            )
+        scored = matrix_labels = names
+    else:
+        truth = np.where(np.isin(truth, names), truth, predictions.unknown_label)
+        matrix_labels = [*names, predictions.unknown_label]
+        scored = matrix_labels if unknown else names
     labels = predictions.predicted_labels
     precision, recall, f1, support = precision_recall_fscore_support(
-        truth, labels, labels=list(predictions.class_names), zero_division=0
+        truth, labels, labels=scored, zero_division=0
     )
-    matrix = confusion_matrix(
-        truth, labels, labels=list(predictions.class_names)
-    )
+    matrix = confusion_matrix(truth, labels, labels=matrix_labels)
     return CellTypeEvaluation(
         n_cells=predictions.n_cells,
-        n_classes=len(predictions.class_names),
+        n_classes=len(scored),
         accuracy=float(accuracy_score(truth, labels)),
         macro_precision=float(precision.mean()),
         macro_recall=float(recall.mean()),
         macro_f1=float(f1.mean()),
         confusion=pd.DataFrame(
             matrix,
-            index=pd.Index(predictions.class_names, name="True cell type"),
-            columns=pd.Index(predictions.class_names, name="Predicted cell type"),
+            index=pd.Index(matrix_labels, name="True cell type"),
+            columns=pd.Index(matrix_labels, name="Predicted cell type"),
         ),
         _class_table=pd.DataFrame({
-            "cell_type": predictions.class_names,
+            "cell_type": scored,
             "precision": precision,
             "recall": recall,
             "f1": f1,
@@ -151,7 +174,8 @@ class CellTypeAnnotator:
     Fit preprocessing and gene selection on training data only, then apply the
     same expression transformation and selected genes to query cells.
     Labels are used only to train/evaluate the classifier, never as condition
-    tokens. Predictions are closed-set over classes observed during fit().
+    tokens. Predictions are closed-set over classes observed during fit(),
+    unless calibrate_rejection() is run and predict(reject_unknown=True) is used.
     """
 
     def __init__(
@@ -183,6 +207,7 @@ class CellTypeAnnotator:
             "dropout": classifier_dropout,
         }
         self.classifier: nn.Module | None = None
+        self.rejection_: dict | None = None
 
     @classmethod
     def from_pretrained(
@@ -424,6 +449,7 @@ class CellTypeAnnotator:
             name: index for index, name in enumerate(self.class_names_)
         }
         train_y = torch.tensor([class_to_id[x] for x in train_labels])
+        self.rejection_ = None
         self.gene_key_ = gene_key
         self.gene_names_ = tuple(
             train_adata.var_names.astype(str) if gene_key is None
@@ -611,13 +637,99 @@ class CellTypeAnnotator:
         self.classifier.eval()
         return self
 
+    def _novelty_scores(
+        self, features: torch.Tensor, means: torch.Tensor, precision: torch.Tensor
+    ) -> torch.Tensor:
+        """Smallest squared Mahalanobis distance to a training class mean."""
+        x = features.double()
+        projected = x @ precision
+        distances = (
+            (projected * x).sum(dim=1, keepdim=True)
+            - 2 * projected @ means.T
+            + ((means @ precision) * means).sum(dim=1)
+        )
+        return distances.min(dim=1).values
+
+    def calibrate_rejection(
+        self,
+        train_adata: AnnData,
+        calibration_adata: AnnData,
+        *,
+        label_key: str = "cell_type",
+        false_rejection_rate: float = 0.05,
+        unknown_label: str = "Unknown",
+        batch_size: int = 64,
+        ordering_batch_size: int = 64,
+        verbose: bool = False,
+    ) -> CellTypeAnnotator:
+        """Calibrate the unknown-cell rejection used by predict(reject_unknown=True).
+
+        The novelty score is the smallest squared Mahalanobis distance from a
+        cell-state embedding to a training class mean, with one covariance shared
+        by all classes; both are estimated on train_adata, the cells passed to
+        fit(). calibration_adata holds labelled cells of training classes that
+        fit() did not use. Each predicted class rejects the false_rejection_rate
+        fraction of its calibration cells with the highest scores.
+        """
+        if unknown_label in self.class_names_:
+            raise ValueError(f"unknown_label {unknown_label!r} is a training class.")
+        unseen = set(_cell_labels(calibration_adata, label_key)).difference(self.class_names_)
+        if unseen:
+            raise ValueError(
+                f"Calibration cells must belong to training classes: {sorted(unseen)}."
+            )
+        class_to_id = {name: index for index, name in enumerate(self.class_names_)}
+        train_y = torch.tensor([class_to_id[x] for x in _cell_labels(train_adata, label_key)])
+        embeddings = self.predict(
+            train_adata, batch_size=batch_size,
+            ordering_batch_size=ordering_batch_size, verbose=verbose,
+        ).cell_embeddings.double()
+        means = torch.stack([
+            embeddings[train_y == index].mean(dim=0)
+            for index in range(len(self.class_names_))
+        ])
+        centered = embeddings - means[train_y]
+        precision = torch.linalg.pinv(
+            centered.T @ centered / len(embeddings), hermitian=True
+        )
+        calibration = self.predict(
+            calibration_adata, batch_size=batch_size,
+            ordering_batch_size=ordering_batch_size, verbose=verbose,
+        )
+        scores = self._novelty_scores(calibration.cell_embeddings, means, precision)
+        predicted = calibration.probabilities.argmax(dim=1)
+        thresholds = []
+        for index, name in enumerate(self.class_names_):
+            class_scores = scores[predicted == index]
+            if len(class_scores) == 0:
+                raise ValueError(f"No calibration cell is predicted as {name!r}.")
+            thresholds.append(torch.quantile(class_scores, 1 - false_rejection_rate))
+        self.rejection_ = {
+            "class_means": means,
+            "precision": precision,
+            "thresholds": torch.stack(thresholds),
+            "unknown_label": unknown_label,
+            "false_rejection_rate": false_rejection_rate,
+        }
+        return self
+
     def predict(
         self, adata: AnnData, *, batch_size: int = 64,
-        ordering_batch_size: int = 64, verbose: bool = False,
+        ordering_batch_size: int = 64, reject_unknown: bool = False,
+        verbose: bool = False,
     ) -> CellTypePredictions:
-        """Predict known cell types without reading or requiring query labels."""
+        """Predict known cell types without reading or requiring query labels.
+
+        reject_unknown=True labels a cell as unknown when its novelty score
+        exceeds the threshold of its predicted class; run calibrate_rejection()
+        first.
+        """
         if self.classifier is None:
             raise RuntimeError("Fit the annotator or load a checkpoint before predict().")
+        if reject_unknown and self.rejection_ is None:
+            raise RuntimeError(
+                "Run calibrate_rejection() before predict(reject_unknown=True)."
+            )
         prepared = self._align_features(adata)
         tokenized = self._prepare_tokens(
             prepared, self.gene_key_, ordering_batch_size, verbose=verbose
@@ -630,15 +742,29 @@ class CellTypeAnnotator:
                 with self._autocast_context():
                     logits = self.classifier(features[indices].to(self.device))
                 probabilities.append(logits.float().softmax(dim=1).cpu())
-        return CellTypePredictions(
+        predictions = CellTypePredictions(
             cell_ids=tuple(adata.obs_names.astype(str)),
             class_names=self.class_names_,
             probabilities=torch.cat(probabilities),
             cell_embeddings=features,
         )
+        if not reject_unknown:
+            return predictions
+        rejection = self.rejection_
+        scores = self._novelty_scores(
+            features, rejection["class_means"], rejection["precision"]
+        )
+        thresholds = rejection["thresholds"][predictions.probabilities.argmax(dim=1)]
+        return replace(
+            predictions,
+            novelty_scores=scores.float(),
+            rejected=scores > thresholds,
+            unknown_label=rejection["unknown_label"],
+        )
 
     def save_checkpoint(self, path: str | Path, *, overwrite: bool = False) -> Path:
-        """Save task weights, vocabulary identity, label mapping and feature schema."""
+        """Save task weights, vocabulary identity, label mapping, feature schema
+        and the rejection calibration, if any."""
         if self.classifier is None:
             raise RuntimeError("Fit the annotator before saving a checkpoint.")
         path = Path(path)
@@ -646,7 +772,7 @@ class CellTypeAnnotator:
         # Exclusive creation protects existing results unless explicitly overridden.
         with path.open("wb" if overwrite else "xb") as handle:
             torch.save({
-                "format_version": 5,
+                "format_version": 6,
                 "freeze_layers": self.freeze_layers_,
                 "attention_mode": self.attention_mode,
                 "tokenizer_config": self.tokenizer_config,
@@ -658,6 +784,7 @@ class CellTypeAnnotator:
                 "epochs": self.epochs_,
                 "history": self.history_.to_dict(orient="records"),
                 "state": self._capture_state(),
+                "rejection": self.rejection_,
             }, handle)
         return path
 
@@ -673,7 +800,7 @@ class CellTypeAnnotator:
     ) -> CellTypeAnnotator:
         """Restore an annotator using its original pretrained SFM and resources."""
         payload = torch.load(checkpoint, map_location="cpu", weights_only=True)
-        if payload["format_version"] not in (4, 5):
+        if payload["format_version"] not in (4, 5, 6):
             raise ValueError("Unsupported cell-type annotation checkpoint version.")
         if payload["attention_mode"] != "cell_global":
             raise ValueError("The checkpoint must use global-cell annotation attention.")
@@ -695,6 +822,8 @@ class CellTypeAnnotator:
         annotator.history_ = pd.DataFrame(payload["history"])
         annotator.classifier = annotator._new_classifier()
         annotator._restore_state(payload["state"])
+        # Versions 4 and 5 predate unknown-cell rejection.
+        annotator.rejection_ = payload["rejection"] if payload["format_version"] == 6 else None
         # Version 4 checkpoints contain the original full fine-tuning setting.
         annotator._configure_training(
             0 if payload["format_version"] == 4 else payload["freeze_layers"]
