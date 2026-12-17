@@ -28,6 +28,16 @@ Three pages present the project:
 - When the paper is online, replace "in press" in the header line, the paper badge and the
   BibTeX `note` with the DOI, volume and year, on all three pages.
 
+## Website
+
+- `website/` is the project site, published at https://catchxu.github.io/scCAFM/. A push to `main`
+  that touches it runs `.github/workflows/website.yml`, which builds and deploys it.
+- `cd website && npm ci && npm run serve` shows it at http://localhost:4321/scCAFM/. The build is
+  one self-contained page, `dist/index.html`, plus `preview.jpg`, the image shown with shared links.
+- The last screen repeats the README quick start, the author line and the BibTeX. When one of them
+  changes, or the DOI replaces "in press", change `website/src/night.html` too.
+- Figures on the page come from the paper's source data (`website/data/paper.json`).
+
 ## Hugging Face repositories
 
 - `scripts/push_ckpt.sh` promotes a checkpoint package into `assets/` and uploads it.

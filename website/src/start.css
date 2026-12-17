@@ -1,0 +1,39 @@
+/* The stars again: how to run scCAFM and how to cite it. */
+.start { position: relative; min-height: 100svh; padding: 11svh var(--gutter) 34px; color: var(--text); }
+.start-grid { display: grid; grid-template: "install infer" auto "cite infer" 1fr / minmax(0, 5fr) minmax(0, 7fr); gap: 44px 56px; margin-top: 36px; }
+#install { grid-area: install; } #infer { grid-area: infer; } #cite { grid-area: cite; }
+.block-head { display: flex; align-items: baseline; gap: 22px; }
+.start h3 { margin-right: auto; font-size: 21px; font-weight: 600; }
+.block > p { margin-top: 6px; max-width: 64ch; font-size: 16px; color: #ddd3f2; text-wrap: pretty; }
+.start p a { text-underline-offset: 4px; text-decoration-color: #8673b8; }
+.start p a:hover { text-decoration-color: var(--text); }
+.start code { font: 400 14.5px/1.55 ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace; font-variant-ligatures: none; }
+.start pre { margin: 14px 0 0; padding: 18px 20px; overflow-x: auto; border-radius: 10px; background: rgb(10 6 34 / .8); color: #ece6fb; scrollbar-color: #5a4a8c transparent; }
+.start .comment { color: #a99bd0; } .start .string { color: #ffd98f; } .start .word { color: #9fd0ff; }
+.copy { padding: 2px 0; font-size: 16px; min-width: 3.8em; text-align: right; }
+.species { display: flex; gap: 16px; }
+.species button { padding: 2px 0; font-size: 16px; color: var(--quiet); text-decoration-color: transparent; }
+.species button:hover { color: var(--text); }
+.species [aria-pressed="true"] { color: var(--text); font-weight: 600; text-decoration-color: var(--lamp); text-decoration-thickness: 2px; }
+#cite .reference { font: 400 italic 23px/1.3 Spectral, serif; color: var(--text); max-width: 42ch; margin-top: 10px; text-wrap: balance; }
+#cite sup { font: 15px/0 Georgia, serif; vertical-align: 4px; }
+#cite .marks { font-size: 15px; color: var(--quiet); }
+.start footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 12px 40px; margin-top: 9svh; }
+.start footer nav { flex-wrap: wrap; gap: 6px clamp(18px, 2.4vw, 36px); }
+#stars.again :is(#aim, #labels) { display: none; }
+
+@media (max-width: 1240px) {
+  .start-grid { grid-template: "install" "infer" "cite" / minmax(0, 1fr); }
+  #stars.again { position: fixed; inset: 0; }
+}
+@media (max-width: 600px) {
+  .start { padding-top: 10svh; }
+  .start-grid { gap: 40px; margin-top: 26px; }
+  .start code { font-size: 12.5px; }
+  .start pre { margin-inline: calc(-1 * var(--gutter)); padding: 16px var(--gutter); border-radius: 0; }
+  .block-head { flex-wrap: wrap; gap: 2px 16px; }
+  #infer h3 { width: 100%; }
+  .species { margin-right: auto; }
+  .start h3 { font-size: 19px; }
+  #cite .reference { font-size: 21px; }
+}

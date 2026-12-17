@@ -1,0 +1,91 @@
+@font-face { font-family: Spectral; font-weight: 200; src: url("../node_modules/@fontsource/spectral/files/spectral-latin-200-normal.woff2") format("woff2"); }
+@font-face { font-family: Spectral; font-weight: 400; font-style: italic; src: url("../node_modules/@fontsource/spectral/files/spectral-latin-400-italic.woff2") format("woff2"); }
+@font-face { font-family: "Instrument Sans"; font-weight: 400 700; src: url("../node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2") format("woff2"); }
+
+:root { --gutter: clamp(20px, 4vw, 64px); --sky: #150c36; --horizon: #3a1a5e; --text: #f3eeff; --quiet: #b9addb; --lamp: #ffd98f; }
+* { box-sizing: border-box; margin: 0; }
+body {
+  color: var(--text); background: var(--sky);
+  font: 400 17px/1.55 "Instrument Sans", sans-serif;
+}
+a { color: inherit; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+
+/* The sky stays in place while the first two screens scroll over it; sky.js changes its colours. */
+#heavens { position: sticky; top: 0; height: 100lvh; margin-bottom: -100lvh; overflow: clip; }
+#night, #ember { position: absolute; inset: 0; will-change: opacity; }
+#night { height: 100svh; background: radial-gradient(120% 90% at 72% 108%, #5a2358 0%, var(--horizon) 28%, var(--sky) 68%); }
+#ember { background: radial-gradient(85% 62% at 42% 104%, rgb(255 178 112 / .8), rgb(255 158 120 / .42) 38%, rgb(240 130 130 / .14) 70%, transparent); }
+#stars { position: sticky; top: 0; height: 100svh; margin-bottom: -100svh; will-change: opacity; }
+.hero { position: relative; height: 100svh; pointer-events: none; }
+.hero :is(a, button) { pointer-events: auto; }
+#sky { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: manipulation; }
+#sky.hit { cursor: pointer; }
+#labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+#labels span {
+  position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform, opacity;
+  font: italic 400 17px/1 Spectral, serif; color: var(--text); text-shadow: 0 0 10px var(--sky), 0 0 4px var(--sky);
+}
+#labels span.regulator { font-size: 23px; }
+
+.bar { position: absolute; inset: 0 0 auto 0; display: flex; justify-content: space-between; align-items: center; padding: 26px var(--gutter); }
+.mark { font-size: 21px; font-weight: 600; letter-spacing: -.01em; text-decoration: none; }
+nav { display: flex; gap: clamp(16px, 2.4vw, 36px); }
+nav a { font-size: 16px; text-decoration: none; color: var(--quiet); }
+nav a:hover { color: var(--text); }
+
+.intro { position: absolute; left: var(--gutter); bottom: clamp(104px, 15vh, 168px); width: min(40vw, 640px); pointer-events: none; }
+h1 { font: 200 clamp(42px, 5.1vw, 92px)/1.02 Spectral, serif; letter-spacing: -.025em; text-wrap: balance; }
+h2 { font: 200 clamp(34px, 3.5vw, 64px)/1.06 Spectral, serif; letter-spacing: -.02em; text-wrap: balance; }
+.intro p { margin-top: 26px; max-width: 47ch; color: #d9d0f0; }
+.actions { display: flex; gap: 26px; align-items: center; margin-top: 32px; }
+.actions > * { pointer-events: auto; }
+.primary { background: var(--lamp); color: #2a1440; font-weight: 600; padding: 13px 22px; border-radius: 99px; text-decoration: none; }
+.primary:hover { background: #ffe7b8; }
+button { font: inherit; color: var(--text); background: none; border: 0; padding: 6px 0; cursor: pointer; text-decoration: underline; text-decoration-color: #8673b8; text-underline-offset: 6px; }
+button:hover { text-decoration-color: var(--text); }
+:focus-visible { outline: 2px solid var(--lamp); outline-offset: 5px; border-radius: 4px; }
+
+.hint { position: absolute; right: var(--gutter); bottom: 78px; text-align: right; font-size: 18px; line-height: 1.4; transition: opacity .6s; }
+/* A ring marks the star under the pointer. Until someone has picked a star, it also beckons from one of them. */
+#aim { position: absolute; left: 0; top: 0; pointer-events: none; opacity: 0; transition: opacity .25s; }
+#aim i { position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--text); box-shadow: 0 0 14px rgb(243 238 255 / .55), inset 0 0 8px rgb(243 238 255 / .35); }
+#aim span { position: absolute; right: 24px; top: -12px; white-space: nowrap; font-size: 16px; font-weight: 600; text-shadow: 0 0 10px var(--sky), 0 0 4px var(--sky), 0 0 2px var(--sky); }
+#aim.right span { right: auto; left: 24px; }
+@media (prefers-reduced-motion: no-preference) {
+  #aim.beckon i::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid var(--text); animation: beckon 1.9s ease-out infinite; }
+  @keyframes beckon { from { transform: scale(1); opacity: .9; } to { transform: scale(2.7); opacity: 0; } }
+}
+
+.readout { position: absolute; right: var(--gutter); bottom: 78px; text-align: right; max-width: 34ch; pointer-events: none; transition: opacity .6s; }
+#cell-type { font-size: 21px; font-weight: 600; }
+#cell-note { max-width: 27ch; margin-left: auto; }
+#cell-note { text-wrap: balance; margin-top: 4px; font-size: 15.5px; color: var(--quiet); }
+#cell-note i { font-family: Spectral, serif; font-size: 17px; color: var(--text); }
+
+.readout a { display: inline-block; margin-top: 12px; font-size: 15.5px; pointer-events: auto; text-decoration-color: #8673b8; text-underline-offset: 6px; }
+.readout a:hover { text-decoration-color: var(--text); }
+
+.legend { display: flex; flex-wrap: wrap; gap: 4px 28px; padding: 0; list-style: none; }
+.types { position: absolute; left: var(--gutter); right: var(--gutter); bottom: 30px; }
+.legend button { display: flex; align-items: center; gap: 9px; font-size: 15px; color: var(--quiet); text-decoration: none; }
+.legend button:hover, .legend button[aria-pressed="true"] { color: var(--text); }
+.legend i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); }
+
+.nb { white-space: nowrap; }
+
+@media (max-width: 900px) {
+  #stars { position: relative; } /* the headline sits below the stars here, so they leave together */
+  .bar nav a:nth-child(2), .bar nav a:nth-child(3) { display: none; }
+  .intro { width: auto; right: 20px; bottom: 96px; }
+  h1 { font-size: clamp(36px, 10.5vw, 56px); }
+  .intro p { margin-top: 14px; font-size: 16px; }
+  .actions { margin-top: 20px; }
+  .readout, .hint { top: 62px; bottom: auto; }
+  .hint { top: 72px; font-size: 16px; }
+  #cell-note, .readout a { display: none; }
+  #labels span { font-size: 14px; }
+  #labels span.regulator { font-size: 18px; }
+  .types { flex-wrap: nowrap; overflow-x: auto; bottom: 18px; gap: 22px; scrollbar-width: none; }
+  .types button { white-space: nowrap; }
+}

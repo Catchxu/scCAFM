@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>scCAFM: a causality-aware single-cell foundation model</title>
+<meta name="description" content="scCAFM infers the causal gene network inside a single cell, then learns gene and cell embeddings from it. Pretrained on 49.7 million human and mouse cells.">
+<meta name="theme-color" content="#150c36">
+<link rel="canonical" href="https://catchxu.github.io/scCAFM/">
+<meta property="og:title" content="scCAFM: a causality-aware single-cell foundation model">
+<meta property="og:description" content="Every cell has its own regulatory network. scCAFM infers it, then learns gene and cell embeddings from it.">
+<meta property="og:url" content="https://catchxu.github.io/scCAFM/">
+<meta property="og:image" content="https://catchxu.github.io/scCAFM/preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23150c36'/%3E%3Cpath d='M16 3c1 9 4 12 13 13-9 1-12 4-13 13-1-9-4-12-13-13 9-1 12-4 13-13z' fill='%23ffd98f'/%3E%3C/svg%3E">
+<!-- styles -->
+</head>
+<body>
+<div id="heavens">
+  <div id="night"></div>
+  <div id="ember"></div>
+</div>
+<div id="stars">
+  <canvas id="sky" aria-label="Mouse pancreas cells drawn as stars. Select one to see its gene regulatory network."></canvas>
+  <div id="labels" aria-hidden="true"></div>
+  <div id="aim" aria-hidden="true"><i></i><span></span></div>
+</div>
+<div class="hero" id="hero">
+
+<header class="bar">
+  <a class="mark" href="#">scCAFM</a>
+  <nav>
+    <a href="#tutorials">Tutorials</a>
+    <a href="https://huggingface.co/kaichenxu/scCAFM">Model</a>
+    <a href="https://huggingface.co/datasets/kaichenxu/scCAFM-data">Data</a>
+    <a href="https://github.com/Catchxu/scCAFM">GitHub</a>
+  </nav>
+</header>
+
+<section class="intro">
+  <h1>Every cell has its own regulatory network</h1>
+  <p>scCAFM infers the causal gene network inside a single cell, then learns gene and cell embeddings from it. Pretrained on <span class="nb">49.7 million</span> human and mouse cells.</p>
+  <div class="actions">
+    <a class="primary" href="#start">Run it on your cells</a>
+    <button id="overview" type="button">See all cells</button>
+  </div>
+</section>
+
+<aside class="readout" aria-live="polite">
+  <p id="cell-type"></p>
+  <p id="cell-note"></p>
+  <a href="#order">Put its genes in causal order</a>
+</aside>
+
+<p class="hint" id="hint">Every star is a cell.<br><span></span> one to see its network.</p>
+
+<ul class="types legend" id="types"></ul>
+</div>
+
+<section class="order" id="causal">
+  <div class="stage" id="order">
+    <div class="order-text">
+      <h2>Causes rise first, effects follow</h2>
+      <p>scCAFM puts the genes of each cell in causal order. Follow the sun from left to right: it reaches the causes first, then the genes they act on. Drag it to move through the order yourself.</p>
+    </div>
+    <div class="plate" id="plate">
+      <div id="glow" aria-hidden="true"><i></i><i></i></div>
+      <canvas id="strings" aria-hidden="true"></canvas>
+      <div id="order-genes"></div>
+      <div id="sun" role="slider" tabindex="0" aria-label="Position in the causal order" aria-valuemin="1"></div>
+      <p class="ends" aria-hidden="true"><span>Upstream</span><span>Downstream</span></p>
+    </div>
+    <div class="order-note">
+      <p id="order-type"></p>
+      <p class="order-gene"><i id="gene-name"></i> <span id="gene-place"></span></p>
+      <p id="gene-links"></p>
+    </div>
+    <div class="order-cells">
+      <canvas id="map" role="img" aria-label="Map of 3,696 mouse pancreas cells, coloured by cell type"></canvas>
+      <p>Choose any of 3,696 mouse pancreas cells.</p>
+      <ul class="legend" id="map-types"></ul>
+    </div>
+  </div>
+</section>
+
+<section class="model" id="model">
+  <div id="bench">
+    <div class="model-text">
+      <h2>First a prism, then a lens</h2>
+      <p>Daylight hides its colours, and a cell hides the order of its genes. scCAFM brings that order out, then learns from it.</p>
+    </div>
+    <div id="scene">
+      <canvas id="glass" role="img" aria-label="Sunlight passes through one cell and leaves with its genes as tangled threads. A glass prism, the structure foundation module, sorts them into causal order, and a lens, the embedding foundation module, which gathers them into one point."></canvas>
+      <div id="ray-names"></div>
+      <span class="tag" id="tag-cell">One cell</span>
+      <span class="tag" id="tag-genes">Gene embeddings</span>
+      <span class="tag" id="tag-star">Cell embedding</span>
+    </div>
+    <div class="module" id="sfm">
+      <h3>Structure foundation module (SFM)</h3>
+      <p>Infers which genes regulate which in this one cell, then sorts them: causes first, effects after. Shown here: the 20 strongest links.</p>
+    </div>
+    <div class="module" id="efm">
+      <h3>Embedding foundation module (EFM)</h3>
+      <p>Reads the genes in that order and predicts each one from its causal ancestors alone.</p>
+      <p id="reading"></p>
+    </div>
+  </div>
+</section>
+<section class="corpus" id="corpus">
+  <div id="store">
+    <div class="corpus-text">
+      <h2>Learned from 49.7 million cells</h2>
+      <p>Every grain of sand is 2,000 cells, from public human and mouse datasets. <span id="jar-how">Point at</span> a jar to see what it holds.</p>
+      <div class="corpus-tabs" role="group" aria-label="Sort the cells by">
+        <button type="button" aria-pressed="true">By tissue</button>
+        <button type="button" aria-pressed="false">By disease</button>
+        <button type="button" aria-pressed="false">By platform</button>
+      </div>
+      <p id="jar-told" aria-live="polite"></p>
+    </div>
+    <div id="room">
+      <canvas id="sand" role="img" aria-label="Glass jars of coloured sand on a shelf. The amount of sand in each jar is the number of pretraining cells; orange is human, violet is mouse."></canvas>
+      <div id="jar-tags"></div>
+    </div>
+  </div>
+</section>
+<section class="fate" id="fate">
+  <div id="river">
+    <div class="fate-text">
+      <h2>Switch on one gene and watch cells change course</h2>
+      <p>Each light is a place on a map of cell states. scCAFM predicts which way the cells there move once a gene is overexpressed, and the current carries the lanterns that way.</p>
+      <div class="genes" role="group" aria-label="Gene to overexpress">
+        <button type="button" aria-pressed="true">Overexpress <i>PAX3</i></button>
+        <button type="button" aria-pressed="false">Overexpress <i>MYOD1</i></button>
+      </div>
+      <p id="fate-told" aria-live="polite"></p>
+      <p><span id="fate-how">Click</span> the water to set down a lantern of your own. <button id="fate-clear" type="button">Clear my lanterns</button></p>
+    </div>
+    <div id="water">
+      <canvas id="river-canvas" role="img" aria-label="Lights on dark water mark five cell states. Lanterns drift from one state towards the next along the directions scCAFM predicts."></canvas>
+      <div id="fates"></div>
+    </div>
+  </div>
+</section>
+<section class="scores" id="scores">
+  <div id="shore">
+    <div class="score-text">
+      <h2>Side by side with other methods</h2>
+      <div class="score-tabs" role="group" aria-label="Task">
+        <button type="button" aria-pressed="true">Gene networks</button>
+        <button type="button" aria-pressed="false">Gene perturbation</button>
+        <button type="button" aria-pressed="false">Cell types</button>
+      </div>
+      <div id="measures" role="group" aria-label="Measure"></div>
+      <p id="score-what" aria-live="polite"></p>
+      <ul class="legend" id="methods"></ul>
+    </div>
+    <div id="quay">
+      <canvas id="shore-canvas" role="img"></canvas>
+      <div id="shore-marks" aria-hidden="true"></div>
+    </div>
+  </div>
+</section>
+<section class="tutorials" id="tutorials">
+  <div class="tutorials-text">
+    <h2>Five notebooks to start from</h2>
+    <p>Each one runs from start to finish on our <a href="https://huggingface.co/datasets/kaichenxu/scCAFM-data">tutorial data</a> (1.5 GB) and shows how to switch to your own. Pick a lantern to open it on GitHub.</p>
+  </div>
+  <div class="garland" id="garland">
+    <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path d="M-60,-25.4 Q500,225.4 1060,-25.4" vector-effect="non-scaling-stroke"/></svg>
+    <ul>
+      <li><a href="https://github.com/Catchxu/scCAFM/blob/main/docs/chipseq_grn_recovery.ipynb">
+        <span class="hang"><span class="lantern"><img src="../lanterns/chipseq_grn_recovery.webp" alt="Bars of two recovery scores for two datasets, above the random level"><i class="tassel"></i></span></span>
+        <span class="lantern-text"><strong>Pooled GRNs against <span class="nb">ChIP-seq</span></strong> <span>Infer one network for a whole cell population and compare it with <span class="nb">ChIP-seq</span> reference networks.</span> <small>Human and mouse embryonic stem cells</small></span>
+      </a></li>
+      <li><a href="https://github.com/Catchxu/scCAFM/blob/main/docs/cell_specific_grns.ipynb">
+        <span class="hang"><span class="lantern"><img src="../lanterns/cell_specific_grns.webp" alt="Map of cells placed by their own networks, coloured by cell type"><i class="tassel"></i></span></span>
+        <span class="lantern-text"><strong>One GRN per cell</strong> <span>Infer a network for every cell in a mixed tissue and see how well the networks recover the cell types.</span> <small>Mouse pancreas</small></span>
+      </a></li>
+      <li><a href="https://github.com/Catchxu/scCAFM/blob/main/docs/perturbseq_edge_validation.ipynb">
+        <span class="hang"><span class="lantern"><img src="../lanterns/perturbseq_edge_validation.webp" alt="Violin plot of expression shifts for the 100 top-ranked links"><i class="tassel"></i></span></span>
+        <span class="lantern-text"><strong>Pooled GRNs against <span class="nb">Perturb-seq</span></strong> <span>Infer a network from control cells and test its strongest links with perturbation measurements.</span> <small>K562 cells</small></span>
+      </a></li>
+      <li><a href="https://github.com/Catchxu/scCAFM/blob/main/docs/cell_type_annotation.ipynb">
+        <span class="hang"><span class="lantern"><img src="../lanterns/cell_type_annotation.webp" alt="Map of blood cells coloured by cell type"><i class="tassel"></i></span></span>
+        <span class="lantern-text"><strong>Cell type annotation</strong> <span>Fine-tune the cell embeddings, fully or in part, and name the types of <span class="nb">held-out</span> cells.</span> <small>Human blood cells</small></span>
+      </a></li>
+      <li><a href="https://github.com/Catchxu/scCAFM/blob/main/docs/gene_perturbation_prediction.ipynb">
+        <span class="hang"><span class="lantern"><img src="../lanterns/gene_perturbation_prediction.webp" alt="Predicted against observed expression change for one perturbation"><i class="tassel"></i></span></span>
+        <span class="lantern-text"><strong>Gene perturbation prediction</strong> <span>Predict how cells respond to <span class="nb">one-gene</span> and <span class="nb">two-gene</span> perturbations left out of training.</span> <small>Norman, K562 cells</small></span>
+      </a></li>
+    </ul>
+  </div>
+</section>
+<section class="start" id="start">
+  <h2>Run it on your own cells</h2>
+  <div class="start-grid">
+    <div class="block" id="install">
+      <div class="block-head"><h3>Install</h3><button type="button" class="copy">Copy</button></div>
+      <p>On Linux, with an NVIDIA GPU and a CUDA build of <a href="https://pytorch.org/get-started/locally/">PyTorch</a> in place. The last line downloads the pretrained model.</p>
+      <pre tabindex="0"><code>git clone https://github.com/Catchxu/scCAFM.git
+cd scCAFM
+pip install packaging psutil ninja
+pip install flash-attn --no-build-isolation
+pip install flash-attn-4
+pip install .
+hf download kaichenxu/scCAFM --local-dir assets</code></pre>
+    </div>
+    <div class="block" id="infer">
+      <div class="block-head"><h3>Infer one network per cell</h3>
+        <div class="species" role="group" aria-label="Species"><button type="button" aria-pressed="true">Human</button><button type="button" aria-pressed="false">Mouse</button></div>
+        <button type="button" class="copy">Copy</button></div>
+      <p>Your file needs raw counts and gene symbols. If your GPU does not support FlashAttention-4, write <code>"fa2"</code> for <code>"fa4"</code>.</p>
+      <pre tabindex="0"><code>import pandas as pd
+import scanpy as sc
+from sccafm import (
+    GRNInferencer, ScPreprocessor, load_vocab_json, resolve_model_assets
+)
+
+assets = resolve_model_assets("assets")
+tfs = pd.read_csv(assets.human_tfs)["TF"].astype(str).tolist()
+
+adata = sc.read_h5ad("your_cells.h5ad")
+adata.obs["species"] = "human"
+
+# Keep every transcription factor and add 500 variable target genes.
+adata = ScPreprocessor(
+    log1p=False,
+    n_top_genes=500,
+    remove_ribo_genes=True,
+    remove_hb_genes=True,
+    token_dict=load_vocab_json(assets.vocab),
+    preserve_gene_names=tfs,
+    hvg_exclude_gene_names=tfs,
+    hvg_exclude_preserved_genes=True,
+)(adata)
+
+model = GRNInferencer.from_pretrained(
+    "assets", device="cuda:0", attention_backend="fa4", max_length=2048
+)
+grns = model.infer_cell_specific(adata, batch_size=8, score_threshold=0.1)
+for cell_ids, scores in grns:
+    ...  # scores: (cells, TFs, target genes)</code></pre>
+    </div>
+    <div class="block" id="cite">
+      <div class="block-head"><h3>Cite</h3><button type="button" class="copy">Copy BibTeX</button></div>
+      <p class="reference">Building a causality-aware single-cell RNA-seq foundation model via context-specific causal regulation modeling</p>
+      <p>Kaichen Xu<sup>*</sup>, Yuxuan Shen<sup>*</sup>, Maocheng Zhu, Zhenke Duan, Jin Liu<sup>†</sup>, Hao Wu<sup>†</sup>, Xiaobo Sun<sup>†</sup><br><i>Nature Biomedical Engineering</i>, in press</p>
+      <p class="marks"><sup>*</sup> Equal contribution, <sup>†</sup> corresponding authors</p>
+      <pre hidden><code>@article{xu2026sccafm,
+  title   = {Building a causality-aware single-cell RNA-seq foundation model via context-specific causal regulation modeling},
+  author  = {Xu, Kaichen and Shen, Yuxuan and Zhu, Maocheng and Duan, Zhenke and Liu, Jin and Wu, Hao and Sun, Xiaobo},
+  journal = {Nature Biomedical Engineering},
+  year    = {2026},
+  note    = {In press}
+}</code></pre>
+    </div>
+  </div>
+  <footer>
+    <a class="mark" href="#">scCAFM</a>
+    <nav aria-label="Resources">
+      <a href="https://github.com/Catchxu/scCAFM">Code on GitHub</a>
+      <a href="https://huggingface.co/kaichenxu/scCAFM">Pretrained model</a>
+      <a href="https://huggingface.co/datasets/kaichenxu/scCAFM-data">Tutorial data</a>
+      <a href="https://github.com/Catchxu/scCAFM/issues">Ask a question</a>
+      <a href="https://github.com/Catchxu/scCAFM/blob/main/LICENSE">GPL-3.0 license</a>
+    </nav>
+  </footer>
+</section>
+<!-- script -->
+</body>
+</html>

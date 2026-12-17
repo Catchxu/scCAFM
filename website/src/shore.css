@@ -1,0 +1,33 @@
+/* Night falls: benchmark scores as lights on the far shore. */
+.scores { position: relative; margin-top: 10svh; color: var(--text); }
+#shore { position: relative; height: clamp(700px, 100svh, 980px); }
+#quay { --edge: 64; position: absolute; inset: 0; }
+#shore-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.score-text { position: absolute; z-index: 1; left: var(--gutter); right: var(--gutter); top: 6svh; display: grid; grid-template-columns: 1fr auto; gap: 0 40px; align-items: end; pointer-events: none; }
+.score-text > * { pointer-events: auto; }
+.score-text h2 { grid-column: 1 / -1; }
+.score-tabs, #measures { display: flex; flex-wrap: wrap; gap: 4px 26px; margin-top: 18px; }
+.scores .score-tabs button, #measures button { color: var(--quiet); text-decoration-color: transparent; }
+.scores .score-tabs button:hover, #measures button:hover { color: var(--text); }
+.scores .score-tabs [aria-pressed="true"], #measures [aria-pressed="true"] { color: var(--text); font-weight: 600; text-decoration-color: var(--lamp); text-decoration-thickness: 2px; }
+#score-what { max-width: 62ch; margin-top: 8px; color: #ddd3f2; }
+#methods { justify-content: flex-end; margin-top: 8px; gap: 4px 22px; }
+#shore-marks { pointer-events: none; }
+#shore-marks .scale { position: absolute; }
+.scale i { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid rgb(185 173 219 / .24); font-style: normal; font-size: 14px; line-height: 0; font-variant-numeric: tabular-nums; color: var(--quiet); text-indent: -34px; white-space: nowrap; }
+.scale i:first-child { border-color: transparent; }
+#shore-marks span { z-index: 1; position: absolute; left: 0; top: 0; font-size: 15px; line-height: 1; font-variant-numeric: tabular-nums; color: #ddd3f2; text-shadow: 0 0 6px #1a1040; }
+#shore-marks .ours { font-weight: 700; font-size: 17px; color: var(--lamp); }
+#shore-marks p { position: absolute; transform: translateX(-50%); width: max-content; text-align: center; line-height: 1.3; font-size: 17px; text-shadow: 0 0 12px #140d35, 0 0 5px #140d35, 0 0 3px #140d35; }
+
+@media (max-width: 1100px) {
+  #shore { height: auto; }
+  .score-text { position: relative; left: auto; right: auto; top: auto; display: block; padding: 0 var(--gutter); }
+  #methods { justify-content: flex-start; margin-top: 12px; gap: 2px 18px; }
+  #quay { --edge: 14; position: relative; inset: auto; height: 780px; margin-top: 8px; }
+  .score-tabs { gap: 4px 14px; }
+  .score-tabs button { font-size: 15.5px; }
+  #shore-marks span { font-size: 14px; }
+  #shore-marks .ours { font-size: 15.5px; }
+  #shore-marks p { font-size: 15.5px; }
+}
