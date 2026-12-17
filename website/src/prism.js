@@ -24,7 +24,7 @@ const lane = (i) => (i + 0.5) / COUNT;
 
 // ---------- where things stand, in flow coordinates ----------
 const WIDE = { cell: [-6.65, 0.05, 0.80], tray: 1.02, thin: 0.021, mid: 0, tri: [[-1.75, 2.45], [-4.05, -2.05], [0.6, -2.05]], enter: 0.53, exit: [0.1, 0.95], beam: 0.24, lens: [3.95, 2.25, -2.0, 0.42], focus: [6.8, 0.1], name: 2.5, size: [17.4, 5.6], tall: 0.85, flip: false };
-const TALL = { cell: [-5.0, 0, 0.49], tray: 0.62, thin: 0.017, mid: -0.4, tri: [[-2.0, 2.2], [-3.1, -2.1], [-0.55, -2.1]], enter: 0.51, exit: [0.06, 0.95], beam: 0.16, lens: [2.5, 2.0, -2.0, 0.3], focus: [4.45, 0], name: 1.15, size: [5.1, 11.7], tall: 0.6, flip: true };
+const TALL = { cell: [-5.0, 0, 0.49], tray: 0.62, thin: 0.017, mid: -0.4, tri: [[-2.0, 1.95], [-4.194, -1.85], [0.194, -1.85]], enter: 0.51, exit: [0.06, 0.95], beam: 0.16, lens: [2.5, 2.0, -2.0, 0.3], focus: [4.45, 0], name: 1.15, size: [5.1, 11.7], tall: 0.6, flip: true };
 let S = null;
 const world = ([x, y], z = 0) => (S.flip ? new THREE.Vector3(-y, -x, z) : new THREE.Vector3(x, y, z));
 const lerp2 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t)];
